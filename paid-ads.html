@@ -104,7 +104,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
 .audit-row{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:16px;}
 .audit-row label{font-size:14px;font-weight:700;color:var(--text2);display:flex;gap:8px;align-items:center;}
 .audit-row input{font-family:var(--sans);font-size:15px;color:var(--text);padding:6px 10px;border:1px solid var(--border2);border-radius:6px;background:var(--surface2);}
-.audit-units{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;}
+.audit-units{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;}
 @media(max-width:900px){.audit-units{grid-template-columns:1fr 1fr;}}
 .partial-tag{align-self:center;font-size:15px;font-weight:700;color:#7a4f10;background:var(--amber-bg);border:1px solid rgba(184,124,42,0.45);border-radius:20px;padding:4px 14px;}
 .legend{display:flex;gap:18px;font-size:14px;color:var(--text2);margin-bottom:10px;flex-wrap:wrap;}
@@ -488,6 +488,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
           <div class="unit"><span class="u-label">GA4 revenue</span><span class="u-value num" id="aud-ga4">—</span></div>
           <div class="unit"><span class="u-label">Return per $1 spent</span><span class="u-value num" id="aud-ret">—</span></div>
           <div class="unit"><span class="u-label">Per $1 without “cave springs” searches</span><span class="u-value num" id="aud-nob">—</span></div>
+          <div class="unit"><span class="u-label">Per $1 without promo-code bookings</span><span class="u-value num" id="aud-npr">—</span></div>
+          <div class="unit"><span class="u-label">Per $1 without “Cave Springs” searches or promo-code bookings</span><span class="u-value num" id="aud-nbo">—</span></div>
         </div>
         <p class="help" style="margin-top:14px;" id="aud-note"></p>
       </div></div>
@@ -507,7 +509,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
       </div>
       <div class="panel">
         <div class="table-scroll"><table class="data-table trend-table">
-          <thead><tr><th>Cycle</th><th class="right">Spend</th><th class="right">Bookings</th><th class="right">Booked revenue</th><th class="right">Per $1</th><th class="right">Per $1 without “cave springs” searches</th></tr></thead>
+          <thead><tr><th>Cycle</th><th class="right">Spend</th><th class="right">Bookings</th><th class="right">Booked revenue</th><th class="right">Per $1</th><th class="right">Per $1 without “cave springs” searches</th><th class="right">Per $1 without promo-code bookings</th><th class="right">Per $1 without “Cave Springs” searches or promo-code bookings</th></tr></thead>
           <tbody id="trend-tbody"></tbody><tfoot id="trend-tfoot"></tfoot>
         </table></div>
         <div class="panel-foot" id="trend-sum" style="display:none;"></div>
@@ -555,7 +557,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
       <div class="panel">
         <div class="panel-header"><span class="panel-title">Reservations behind the numbers</span><span class="panel-sub" id="res-sum"></span></div>
         <div class="table-scroll"><table class="data-table">
-          <thead><tr><th>Res#</th><th>Campaign</th><th id="res-q-th">Searched</th><th>Source / medium</th><th>Channel</th><th>Booked on</th><th>First night</th><th class="right">Nights</th><th class="right">GA4 revenue</th><th class="right">Booked revenue</th><th>ResNexus</th></tr></thead>
+          <thead><tr><th>Res#</th><th>Campaign</th><th id="res-q-th">Searched</th><th>Promo code</th><th>Source / medium</th><th>Channel</th><th>Booked on</th><th>First night</th><th class="right">Nights</th><th class="right">GA4 revenue</th><th class="right">Booked revenue</th><th>ResNexus</th></tr></thead>
           <tbody id="res-tbody"></tbody><tfoot id="res-tfoot"></tfoot>
         </table></div>
       </div>
@@ -604,6 +606,7 @@ const ord=n=>n+([,'st','nd','rd'][n%100>>3^1&&n%10]||'th');
 let tokenClient, accessToken;
 let staysByRes={}, feeByRes={}, feeLoaded=false, spendRows=[], ga4Rows=[], kwRows=[], dailyRows=[];
 let discByRes={}, discLoaded=false;  // Res# → total discounts and packages, from DISCOUNTS_CLEAN
+let pkgByRes={};                     // Res# → promo code names: DISCOUNTS_CLEAN rows whose Details start with "Package:" (same rule as the Revenue page)
 let rnThrough='';             // newest "reserved on" date in the ResNexus stays (test page only)
 let knownCycles=[];            // [{label,start}] oldest → newest, from saved data
 let cycleChart, campChart;
@@ -630,7 +633,7 @@ async function signIn(){
 }
 function signOut(){
   if(accessToken&&window.google&&window.google.accounts)google.accounts.oauth2.revoke(accessToken);
-  clearToken();accessToken=null;staysByRes={};feeByRes={};discByRes={};spendRows=[];ga4Rows=[];kwRows=[];dailyRows=[];
+  clearToken();accessToken=null;staysByRes={};feeByRes={};discByRes={};pkgByRes={};spendRows=[];ga4Rows=[];kwRows=[];dailyRows=[];
   document.getElementById('dashboard').style.display='none';
   document.getElementById('auth-screen').style.display='flex';
   [cycleChart,campChart].forEach(c=>{if(c)c.destroy();});cycleChart=campChart=null;
@@ -1084,12 +1087,13 @@ async function loadAll(){
     ga4Rows=toRows(ga4Raw).map(r=>({id:String(parseInt(r['TransactionId'],10)),date:r['Date'],cycle:r['Cycle'],cycleStart:r['CycleStart'],sm:r['SourceMedium'],campaign:r['Campaign'],fusm:r['FirstUserSourceMedium'],fcamp:r['FirstUserCampaign'],revenue:r['Revenue']===''?null:pMoney(r['Revenue']),imported:r['ImportedOn'],keyword:r['Keyword']||'',query:r['SearchQuery']||''})).filter(r=>r.id&&r.id!=='NaN'&&r.cycleStart);
     kwRows=toRows(kwRaw).map(r=>({cycle:r['Cycle'],cycleStart:r['CycleStart'],keyword:r['Keyword'],cost:pMoney(r['Cost']),clicks:pInt(r['Clicks']),imported:r['ImportedOn']})).filter(r=>r.cycleStart&&r.keyword);
     dailyRows=toRows(dailyRaw).map(r=>{const d=parseDateLoose(r['Date']);return {date:d?toISO(d):'',cost:pMoney(r['Cost']),imported:r['ImportedOn']};}).filter(r=>r.date);
-    discByRes={};discLoaded=false;
+    discByRes={};discLoaded=false;pkgByRes={};
     toRows(discRaw).forEach(r=>{
       const d=String(r['Details']||'').trim();
       const raw=String(r['Res#']||r['Res']||'').trim();if(!raw)return;const res=/^\d+$/.test(raw)?String(parseInt(raw,10)):raw;
       // every discount and package comes off booked revenue (same rows the Revenue page subtracts for net)
       const amt=pMoney(r['Amount']);if(d&&amt>0){discByRes[res]=(discByRes[res]||0)+amt;discLoaded=true;}
+      if(/^package:/i.test(d)){const n=d.replace(/^package:\s*/i,'').trim();const a=pkgByRes[res]||(pkgByRes[res]=[]);if(n&&!a.includes(n))a.push(n);}
     });
     showDash();buildCycles();render();
   }catch(e){
@@ -1118,6 +1122,8 @@ function isEmail(sm){return splitSM(sm).medium==='email';}
 // Paid or unpaid, straight from the GA4 medium: a paid tag, the "social" tag (unpaid post, Story or bio link),
 // or no tag at all (a plain link from the site, which could be either)
 function metaTag(sm){const m=splitSM(sm).medium;return isMetaPaid(sm)?'Paid':(m==='social'||m==='email')?'Unpaid':'Not tagged';}
+// Promo-code booking: the Res# has a promo code package in the ResNexus Discounts report.
+function isPromo(id){return !!pkgByRes[id];}
 function isBrand(q){return String(q||'').toLowerCase().replace(/\s+/g,' ').includes(BRAND_SEARCH);}
 function hasKw(k){const t=kwKey(k);return !!t&&t!=='(not set)'&&t!=='(not provided)';}
 // A booking GA4 recorded after the newest ResNexus booking: not imported yet, rather than missing (test page only).
@@ -1238,10 +1244,10 @@ function render(){
 
   // trend
   const per=knownCycles.map(c=>({c,t:stats([c.startISO])}));
-  document.getElementById('trend-tbody').innerHTML=per.map(({c,t})=>'<tr'+(c.startISO===sel?' style="background:var(--surface2)"':'')+'><td><b>'+esc(c.label)+'</b></td><td class="right">'+(t.spend.length?fmt$(t.spendTotal):'<span class="dim">not loaded</span>')+'</td><td class="right">'+t.web.length+'</td><td class="right">'+fmt$(t.rn)+'</td><td class="right">'+(t.spendTotal?fmtX(t.rn/t.spendTotal):'—')+'</td><td class="right">'+perNoBrand(c.startISO,t)+'</td></tr>').join('');
+  document.getElementById('trend-tbody').innerHTML=per.map(({c,t})=>'<tr'+(c.startISO===sel?' style="background:var(--surface2)"':'')+'><td><b>'+esc(c.label)+'</b></td><td class="right">'+(t.spend.length?fmt$(t.spendTotal):'<span class="dim">not loaded</span>')+'</td><td class="right">'+t.web.length+'</td><td class="right">'+fmt$(t.rn)+'</td><td class="right">'+(t.spendTotal?fmtX(t.rn/t.spendTotal):'—')+'</td><td class="right">'+perNoBrand(c.startISO,t)+'</td><td class="right">'+perNoPromo(t)+'</td><td class="right">'+perNoBoth(c.startISO,t)+'</td></tr>').join('');
   trendSum(per,sel);
   const tot=stats(knownCycles.map(c=>c.startISO));
-  document.getElementById('trend-tfoot').innerHTML=knownCycles.length>1?'<tr><td>All cycles</td><td class="right">'+fmt$(tot.spendTotal)+'</td><td class="right">'+tot.web.length+'</td><td class="right">'+fmt$(tot.rn)+'</td><td class="right">'+(tot.spendTotal?fmtX(tot.rn/tot.spendTotal):'—')+'</td><td class="right">—</td></tr>':'';
+  document.getElementById('trend-tfoot').innerHTML=knownCycles.length>1?'<tr><td>All cycles</td><td class="right">'+fmt$(tot.spendTotal)+'</td><td class="right">'+tot.web.length+'</td><td class="right">'+fmt$(tot.rn)+'</td><td class="right">'+(tot.spendTotal?fmtX(tot.rn/tot.spendTotal):'—')+'</td><td class="right">—</td><td class="right">—</td><td class="right">—</td></tr>':'';
 
   // GA4 vs booked
   document.getElementById('cmp-sum').textContent=signed(s.ga4-s.rn)+' GA4 vs booked';
@@ -1279,9 +1285,9 @@ function render(){
   // Searched: what the person typed into Google, when the cycle was imported with the search-text file.
   const showQ=list.some(r=>r.query);document.getElementById('res-q-th').style.display=showQ?'':'none';
   const qCell=r=>showQ?'<td>'+(r.query&&r.query!=='(not set)'?(isBrand(r.query)?'<b>'+esc(r.query)+'</b>':esc(r.query)):'—')+'</td>':'';
-  document.getElementById('res-tbody').innerHTML=list.length?list.map(r=>'<tr><td><b>'+esc(r.id)+'</b></td><td>'+esc(r.campaign||'(not set)')+'</td>'+qCell(r)+'<td class="dim">'+esc(r.sm)+'</td><td>'+(r.stay?(r.stay.channel==='Phone/Manual'?'Phone':r.stay.channel==='OTA'?'OTA':'Web'):'—')+'</td><td>'+(r.stay?fmtDay(r.stay.reservedOn):'—')+'</td><td>'+(r.stay?fmtDay(r.stay.firstNight):'—')+'</td><td class="right">'+(r.stay?r.stay.nights:'—')+'</td><td class="right">'+(r.revenue==null?'—':fmt$2(r.revenue))+'</td><td class="right"><b>'+(r.rn==null?'—':fmt$2(r.rn))+'</b></td><td>'+(r.rn!=null?'<span class="pill g">in ResNexus</span>':r.wait?'<span class="pill a">waiting for ResNexus import</span>':'<span class="pill a">not in ResNexus</span>')+'</td></tr>').join('')
-    :'<tr><td colspan="11" class="empty-state">No Google Ads bookings in this view</td></tr>';
-  document.getElementById('res-tfoot').innerHTML=list.length?'<tr><td colspan="'+(showQ?8:7)+'">Total</td><td class="right">'+fmt$2(s.ga4)+'</td><td class="right">'+fmt$2(s.rn)+'</td><td></td></tr>':'';
+  document.getElementById('res-tbody').innerHTML=list.length?list.map(r=>'<tr><td><b>'+esc(r.id)+'</b></td><td>'+esc(r.campaign||'(not set)')+'</td>'+qCell(r)+'<td>'+(pkgByRes[r.id]?esc(pkgByRes[r.id].join(', ')):'—')+'</td><td class="dim">'+esc(r.sm)+'</td><td>'+(r.stay?(r.stay.channel==='Phone/Manual'?'Phone':r.stay.channel==='OTA'?'OTA':'Web'):'—')+'</td><td>'+(r.stay?fmtDay(r.stay.reservedOn):'—')+'</td><td>'+(r.stay?fmtDay(r.stay.firstNight):'—')+'</td><td class="right">'+(r.stay?r.stay.nights:'—')+'</td><td class="right">'+(r.revenue==null?'—':fmt$2(r.revenue))+'</td><td class="right"><b>'+(r.rn==null?'—':fmt$2(r.rn))+'</b></td><td>'+(r.rn!=null?'<span class="pill g">in ResNexus</span>':r.wait?'<span class="pill a">waiting for ResNexus import</span>':'<span class="pill a">not in ResNexus</span>')+'</td></tr>').join('')
+    :'<tr><td colspan="12" class="empty-state">No Google Ads bookings in this view</td></tr>';
+  document.getElementById('res-tfoot').innerHTML=list.length?'<tr><td colspan="'+(showQ?9:8)+'">Total</td><td class="right">'+fmt$2(s.ga4)+'</td><td class="right">'+fmt$2(s.rn)+'</td><td></td></tr>':'';
 
   const multi=knownCycles.length>1;
   document.getElementById("charts-row").style.display=multi?"grid":"none";
@@ -1299,7 +1305,7 @@ function renderAudit(){
   if(sel!==auditSel||!f.value||!t.value){auditSel=sel;
     const cs=sel==='ALL'?knownCycles:knownCycles.filter(c=>c.startISO===sel);
     if(cs.length){const last=cs[cs.length-1].end;f.value=cs[0].startISO;t.value=toISO(new Date(last.getFullYear(),last.getMonth(),last.getDate()-1));}}
-  const ids=['aud-spend','aud-book','aud-rn','aud-ga4','aud-ret','aud-nob'];
+  const ids=['aud-spend','aud-book','aud-rn','aud-ga4','aud-ret','aud-nob','aud-npr','aud-nbo'];
   const a=f.value,b=t.value;
   if(!a||!b||a>b){ids.forEach(i=>document.getElementById(i).textContent='—');note.textContent=a>b?'From is after To.':'';return;}
   let days=0;for(let d=parseDateLoose(a),e=parseDateLoose(b);d<=e;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1))days++;
@@ -1321,6 +1327,13 @@ function renderAudit(){
   const nob=document.getElementById('aud-nob');
   if(!web.some(r=>r.query)){nob.innerHTML='<span style="font-size:15px;font-weight:400;color:var(--text3);">no search data</span>';}
   else nob.textContent=inDays.length&&spend?fmtX((rn-sum(web.filter(r=>isBrand(r.query)),r=>rnValue(r.id)||0))/spend):'—';
+  // Same idea for promo codes, and for both together (a booking in both groups comes off once).
+  const npr=document.getElementById('aud-npr'),nbo=document.getElementById('aud-nbo');
+  if(!discLoaded)npr.innerHTML=NO_DISC;
+  else npr.textContent=inDays.length&&spend?fmtX((rn-sum(web.filter(r=>isPromo(r.id)),r=>rnValue(r.id)||0))/spend):'—';
+  if(!web.some(r=>r.query))nbo.innerHTML='<span style="font-size:15px;font-weight:400;color:var(--text3);">no search data</span>';
+  else if(!discLoaded)nbo.innerHTML=NO_DISC;
+  else nbo.textContent=inDays.length&&spend?fmtX((rn-sum(web.filter(r=>isBrand(r.query)||isPromo(r.id)),r=>rnValue(r.id)||0))/spend):'—';
   note.textContent='';
 }
 
@@ -1331,6 +1344,19 @@ function perNoBrand(iso,t){
   if(!hasQuery(iso))return '<span class="dim">no search data</span>';
   if(!t.spendTotal)return '—';
   return fmtX((t.rn-brandRn(t))/t.spendTotal);
+}
+// Same, without promo-code bookings; and without both (a booking in both groups comes off once).
+const NO_DISC='<span style="font-size:15px;font-weight:400;color:var(--text3);">no discount data</span>';
+function perNoPromo(t){
+  if(!discLoaded)return '<span class="dim">no discount data</span>';
+  if(!t.spendTotal)return '—';
+  return fmtX((t.rn-sum(t.web.filter(r=>isPromo(r.id)),r=>r.rn))/t.spendTotal);
+}
+function perNoBoth(iso,t){
+  if(!hasQuery(iso))return '<span class="dim">no search data</span>';
+  if(!discLoaded)return '<span class="dim">no discount data</span>';
+  if(!t.spendTotal)return '—';
+  return fmtX((t.rn-sum(t.web.filter(r=>isBrand(r.query)||isPromo(r.id)),r=>r.rn))/t.spendTotal);
 }
 // The sum behind that column, written out for the selected cycle (or the latest cycle with search data in "All cycles").
 function trendSum(per,sel){
