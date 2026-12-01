@@ -151,6 +151,9 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
 .kv .dim{font-weight:400;color:var(--text3);}
 .unit .u-line{font-size:15px;color:var(--text2);}
 .brand-box{margin-bottom:20px;padding:18px 24px;overflow:hidden;}
+.brand-row{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-bottom:1px solid var(--border);}
+.brand-row:first-child{padding-top:0;}
+.brand-row-name{font-size:15px;font-weight:700;color:var(--text2);}
 .brand-box .u-label{margin:-18px -24px 8px;padding:12px 24px;background:var(--slate-bg);color:var(--slate);font-size:14px;letter-spacing:0;text-transform:none;border-bottom:2px solid var(--border);}
 @media(max-width:1100px){.units{grid-template-columns:1fr;}}
 
@@ -522,7 +525,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
           <tbody id="camp-tbody"></tbody><tfoot id="camp-tfoot"></tfoot>
         </table></div>
       </div>
-      <div class="unit brand-box" id="u-brand-box" style="display:none;"><span class="u-label">Bookings from people who searched “Cave Springs”</span><span class="u-value num" id="u-brand">—</span><span class="u-line" id="u-brand-c"></span><span class="u-line">Each booking’s Res# is in Reservations behind the numbers, in the Searched column.</span></div>
+      <div class="unit brand-box" id="u-brand-box" style="display:none;"><span class="u-label">Other per $1 figures</span><div id="u-brand-rows"></div><span class="u-line">Each booking’s Res# is in Reservations behind the numbers, in the Searched and Promo code columns.</span></div>
 
       <div class="sec"><h2>Other website bookings</h2><span id="social-sub"></span></div>
       <p class="help" style="margin:-6px 0 12px;">Booked on cavesprings.com and recorded by GA4. Phone and OTA bookings aren’t included.</p>
@@ -1444,15 +1447,27 @@ async function refreshGa4Now(){
 
 function renderKeywords(starts,s,label){
   const tbody=document.getElementById('kw-tbody'),tfoot=document.getElementById('kw-tfoot');
-  // Searches for the resort's name: a box under the campaign table, only for cycles whose GA4 import carried the search-text tab.
   const box=document.getElementById('u-brand-box');
   const withQ=starts.filter(iso=>ga4Rows.some(r=>r.cycleStart===iso&&r.query));
-  box.style.display=withQ.length?'flex':'none';
-  if(withQ.length){
-    const hits=s.web.filter(r=>withQ.includes(r.bc)&&isBrand(r.query));
-    const byC={};hits.forEach(r=>{const c=r.campaign||'(not set)';byC[c]=(byC[c]||0)+1;});
-    document.getElementById('u-brand').textContent=hits.length+' booking'+(hits.length===1?'':'s')+' · '+fmt$(sum(hits,r=>r.rn))+' booked revenue';
-    document.getElementById('u-brand-c').textContent=Object.keys(byC).sort().map(c=>c+' '+byC[c]).join(' · ')+(withQ.length<starts.length?' · '+withQ.length+' of '+starts.length+' cycles':'');
+  // Other per $1 figures: what comes off booked revenue for each figure, the bookings behind it, and the result over all spend.
+  // Searches only count cycles whose GA4 import carried the search text; the per $1 is shown only when every cycle here has it.
+  box.style.display=withQ.length||discLoaded?'flex':'none';
+  if(withQ.length||discLoaded){
+    const brandHit=r=>withQ.includes(r.bc)&&isBrand(r.query);
+    const allQ=withQ.length===starts.length,part=withQ.length&&!allQ?withQ.length+' of '+starts.length+' cycles':'';
+    const line=(name,hits,showRet,extra)=>{
+      const byC={};hits.forEach(r=>{const c=r.campaign||'(not set)';byC[c]=(byC[c]||0)+1;});
+      const off=sum(hits,r=>r.rn);
+      return '<div class="brand-row"><span class="brand-row-name">'+name+'</span>'
+        +'<span class="u-value num">'+hits.length+' booking'+(hits.length===1?'':'s')+' · '+fmt$(off)+' booked revenue'+(showRet&&s.spendTotal?' · '+fmtX((s.rn-off)/s.spendTotal)+' per $1':'')+'</span>'
+        +'<span class="u-line">'+esc(Object.keys(byC).sort().map(c=>c+' '+byC[c]).concat(extra.filter(Boolean)).join(' · '))+'</span></div>';
+    };
+    let html='';
+    if(withQ.length)html+=line('“Cave Springs” searches',s.web.filter(brandHit),allQ,[part]);
+    if(discLoaded)html+=line('Promo-code bookings',s.web.filter(r=>isPromo(r.id)),true,[]);
+    if(withQ.length&&discLoaded){const both=s.web.filter(r=>brandHit(r)&&isPromo(r.id)).length;
+      html+=line('“Cave Springs” searches or promo-code bookings',s.web.filter(r=>brandHit(r)||isPromo(r.id)),allQ,[part,both?'('+both+' booking'+(both===1?' is':'s are')+' in both)':'']);}
+    document.getElementById('u-brand-rows').innerHTML=html;
   }
   const withKw=starts.filter(iso=>ga4Rows.some(r=>r.cycleStart===iso&&r.keyword));
   const sub=document.getElementById('kw-sub');sub.textContent=label;
