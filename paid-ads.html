@@ -154,6 +154,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
 .brand-row{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-bottom:1px solid var(--border);}
 .brand-row:first-child{padding-top:0;}
 .brand-row-name{font-size:15px;font-weight:700;color:var(--text2);}
+.brand-word{font-size:15px;font-weight:400;color:var(--text3);}
 .brand-box .u-label{margin:-18px -24px 8px;padding:12px 24px;background:var(--slate-bg);color:var(--slate);font-size:14px;letter-spacing:0;text-transform:none;border-bottom:2px solid var(--border);}
 @media(max-width:1100px){.units{grid-template-columns:1fr;}}
 
@@ -1458,7 +1459,7 @@ function renderKeywords(starts,s,label){
       const byC={};hits.forEach(r=>{const c=r.campaign||'(not set)';byC[c]=(byC[c]||0)+1;});
       const off=sum(hits,r=>r.rn);
       return '<div class="brand-row"><span class="brand-row-name">'+name+'</span>'
-        +'<span class="u-value num">'+hits.length+' booking'+(hits.length===1?'':'s')+' · '+fmt$(off)+' booked revenue'+(showRet&&s.spendTotal?' · '+fmtX((s.rn-off)/s.spendTotal)+' per $1':'')+'</span>'
+        +'<span class="u-value num">'+hits.length+'<span class="brand-word"> booking'+(hits.length===1?'':'s')+' · </span>'+fmt$(off)+'<span class="brand-word"> booked revenue</span>'+(showRet&&s.spendTotal?'<span class="brand-word"> · </span>'+fmtX((s.rn-off)/s.spendTotal)+'<span class="brand-word"> per $1</span>':'')+'</span>'
         +'<span class="u-line">'+esc(Object.keys(byC).sort().map(c=>c+' '+byC[c]).concat(extra.filter(Boolean)).join(' · '))+'</span></div>';
     };
     let html='';
