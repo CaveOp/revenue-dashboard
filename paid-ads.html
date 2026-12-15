@@ -621,6 +621,8 @@ let tokenClient, accessToken;
 let staysByRes={}, feeByRes={}, feeLoaded=false, spendRows=[], ga4Rows=[], kwRows=[], dailyRows=[];
 // Spend per campaign and network, from the daily Google Ads script. Not part of the old hand import.
 const NET_TAB='AD_NETWORK_AUTO';let netRows=[];
+// Spend on searches containing the resort's name, per campaign and cycle, from the same script.
+const BRAND_TAB='AD_BRAND_AUTO';let brandRows=[],brandLoaded=false;
 let discByRes={}, discLoaded=false;  // Res# → total discounts and packages, from DISCOUNTS_CLEAN
 let pkgByRes={};                     // Res# → promo code names: DISCOUNTS_CLEAN rows whose Details start with "Package:" (same rule as the Revenue page)
 let rnThrough='';             // newest "reserved on" date in the ResNexus stays (test page only)
@@ -649,7 +651,7 @@ async function signIn(){
 }
 function signOut(){
   if(accessToken&&window.google&&window.google.accounts)google.accounts.oauth2.revoke(accessToken);
-  clearToken();accessToken=null;staysByRes={};feeByRes={};discByRes={};pkgByRes={};spendRows=[];ga4Rows=[];kwRows=[];dailyRows=[];netRows=[];
+  clearToken();accessToken=null;staysByRes={};feeByRes={};discByRes={};pkgByRes={};spendRows=[];ga4Rows=[];kwRows=[];dailyRows=[];netRows=[];brandRows=[];brandLoaded=false;
   document.getElementById('dashboard').style.display='none';
   document.getElementById('auth-screen').style.display='flex';
   [cycleChart,campChart].forEach(c=>{if(c)c.destroy();});cycleChart=campChart=null;
@@ -1080,7 +1082,9 @@ if(AUTO)document.getElementById('import-btn').style.display='none';
 /* ---------- Load ---------- */
 async function loadAll(){
   try{
-    const [stayRaw,retailRaw,spendRaw,ga4Raw,kwRaw,dailyRaw,discRaw,netRaw]=await Promise.all([fetchTab(STAYS_TAB),fetchTab(RETAIL_TAB).catch(()=>[]),fetchTab(SPEND_TAB),fetchTab(GA4_TAB),fetchTab(KW_TAB),fetchTab(DAILY_TAB).catch(()=>[]),fetchTab(DISCOUNTS_TAB).catch(()=>[]),AUTO?fetchTab(NET_TAB).catch(()=>[]):Promise.resolve([])]);
+    const [stayRaw,retailRaw,spendRaw,ga4Raw,kwRaw,dailyRaw,discRaw,netRaw,brandRaw]=await Promise.all([fetchTab(STAYS_TAB),fetchTab(RETAIL_TAB).catch(()=>[]),fetchTab(SPEND_TAB),fetchTab(GA4_TAB),fetchTab(KW_TAB),fetchTab(DAILY_TAB).catch(()=>[]),fetchTab(DISCOUNTS_TAB).catch(()=>[]),AUTO?fetchTab(NET_TAB).catch(()=>[]):Promise.resolve([]),AUTO?fetchTab(BRAND_TAB).catch(()=>[]):Promise.resolve([])]);
+    // The tab's header row alone means the script ran: a cycle with no rows then had no spend on those searches.
+    brandLoaded=brandRaw.length>0;brandRows=toRows(brandRaw).map(r=>({cycleStart:r['CycleStart'],cost:pMoney(r['Cost'])})).filter(r=>r.cycleStart);
     netRows=toRows(netRaw).map(r=>({cycleStart:r['CycleStart'],campaign:r['Campaign'],network:r['Network'],cost:pMoney(r['Cost'])})).filter(r=>r.cycleStart&&r.campaign);
     staysByRes={};
     toRows(stayRaw).forEach(r=>{
@@ -1495,7 +1499,9 @@ function renderKeywords(starts,s,label){
         +'<span class="u-line">'+esc(Object.keys(byC).sort().map(c=>c+' '+byC[c]).concat(extra.filter(Boolean)).join(' · '))+'</span></div>';
     };
     let html='';
-    if(withQ.length)html+=line('“Cave Springs” searches',s.web.filter(brandHit),allQ,[part]);
+    // What Google Ads charged for clicks on those searches (from the script). Only when every cycle here has search text.
+    const brandSpent=brandLoaded&&allQ?fmt$(sum(brandRows.filter(r=>starts.includes(r.cycleStart)),r=>r.cost))+' spent on these searches':'';
+    if(withQ.length)html+=line('“Cave Springs” searches',s.web.filter(brandHit),allQ,[part,brandSpent]);
     if(discLoaded)html+=line('Promo-code bookings',s.web.filter(r=>isPromo(r.id)),true,[]);
     if(withQ.length&&discLoaded){const both=s.web.filter(r=>brandHit(r)&&isPromo(r.id)).length;
       html+=line('“Cave Springs” searches or promo-code bookings',s.web.filter(r=>brandHit(r)||isPromo(r.id)),allQ,[part,both?both+' booking'+(both===1?'':'s')+' had a “Cave Springs” search and a promo code, counted once here':'']);}
