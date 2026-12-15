@@ -557,14 +557,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
         </table></div>
       </div>
 
-      <div class="panel fold collapsed" id="cov-fold">
-        <div class="panel-header fold-head" onclick="toggleFold('cov-fold')" title="Show or hide the data details"><span class="panel-title">How complete the data is</span><span class="panel-sub" id="cov-sum"></span></div>
-        <div class="panel-body"><div class="grid-2" style="margin-bottom:0;gap:40px;">
-          <table class="kv"><tbody id="cov-tbody"></tbody></table>
-          <table class="kv"><tbody id="meta-tbody"></tbody></table>
-        </div></div>
-      </div>
-
       <div class="fold collapsed" id="kw-fold">
       <div class="sec fold-head" onclick="toggleFold('kw-fold')" title="Show or hide the keyword rows"><h2>Which keywords earned it</h2><span id="kw-sub"></span></div>
       <div class="panel">
@@ -573,6 +565,14 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
           <tbody id="kw-tbody"></tbody><tfoot id="kw-tfoot"></tfoot>
         </table></div>
       </div>
+      </div>
+
+      <div class="panel fold collapsed" id="cov-fold">
+        <div class="panel-header fold-head" onclick="toggleFold('cov-fold')" title="Show or hide the data details"><span class="panel-title">How complete the data is</span><span class="panel-sub" id="cov-sum"></span></div>
+        <div class="panel-body"><div class="grid-2" style="margin-bottom:0;gap:40px;">
+          <table class="kv"><tbody id="cov-tbody"></tbody></table>
+          <table class="kv"><tbody id="meta-tbody"></tbody></table>
+        </div></div>
       </div>
 
     </div>
