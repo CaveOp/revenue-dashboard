@@ -479,7 +479,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
         <div class="unit"><span class="u-label">Share of web bookings</span><span><span class="u-value num" id="u-share">—</span><span class="u-sub" id="u-share-s"></span></span></div>
       </div>
 
-      <div class="unit brand-box" id="u-brand-box" style="display:none;"><span class="u-label">Bookings breakdown</span><div id="u-brand-rows"></div><span class="u-line">Each booking’s Res# is in Reservations, in the Searched and Promo code columns.</span></div>
+      <div class="unit brand-box" id="u-brand-box" style="display:none;"><span class="u-label">Other per $1 figures</span><div id="u-brand-rows"></div><span class="u-line">Each booking’s Res# is in Reservations, in the Searched and Promo code columns.</span></div>
 
       <div class="sec"><h2>Audit by dates</h2><span>Google Ads, by booking date</span></div>
       <div class="panel"><div class="panel-body">
@@ -621,8 +621,6 @@ let tokenClient, accessToken;
 let staysByRes={}, feeByRes={}, feeLoaded=false, spendRows=[], ga4Rows=[], kwRows=[], dailyRows=[];
 // Spend per campaign and network, from the daily Google Ads script. Not part of the old hand import.
 const NET_TAB='AD_NETWORK_AUTO';let netRows=[];
-// Spend on searches containing the resort's name, per campaign and cycle, from the same script.
-const BRAND_TAB='AD_BRAND_AUTO';let brandRows=[],brandLoaded=false;
 let discByRes={}, discLoaded=false;  // Res# → total discounts and packages, from DISCOUNTS_CLEAN
 let pkgByRes={};                     // Res# → promo code names: DISCOUNTS_CLEAN rows whose Details start with "Package:" (same rule as the Revenue page)
 let rnThrough='';             // newest "reserved on" date in the ResNexus stays (test page only)
@@ -651,7 +649,7 @@ async function signIn(){
 }
 function signOut(){
   if(accessToken&&window.google&&window.google.accounts)google.accounts.oauth2.revoke(accessToken);
-  clearToken();accessToken=null;staysByRes={};feeByRes={};discByRes={};pkgByRes={};spendRows=[];ga4Rows=[];kwRows=[];dailyRows=[];netRows=[];brandRows=[];brandLoaded=false;
+  clearToken();accessToken=null;staysByRes={};feeByRes={};discByRes={};pkgByRes={};spendRows=[];ga4Rows=[];kwRows=[];dailyRows=[];netRows=[];
   document.getElementById('dashboard').style.display='none';
   document.getElementById('auth-screen').style.display='flex';
   [cycleChart,campChart].forEach(c=>{if(c)c.destroy();});cycleChart=campChart=null;
@@ -1082,9 +1080,7 @@ if(AUTO)document.getElementById('import-btn').style.display='none';
 /* ---------- Load ---------- */
 async function loadAll(){
   try{
-    const [stayRaw,retailRaw,spendRaw,ga4Raw,kwRaw,dailyRaw,discRaw,netRaw,brandRaw]=await Promise.all([fetchTab(STAYS_TAB),fetchTab(RETAIL_TAB).catch(()=>[]),fetchTab(SPEND_TAB),fetchTab(GA4_TAB),fetchTab(KW_TAB),fetchTab(DAILY_TAB).catch(()=>[]),fetchTab(DISCOUNTS_TAB).catch(()=>[]),AUTO?fetchTab(NET_TAB).catch(()=>[]):Promise.resolve([]),AUTO?fetchTab(BRAND_TAB).catch(()=>[]):Promise.resolve([])]);
-    // The tab's header row alone means the script ran: a cycle with no rows then had no spend on those searches.
-    brandLoaded=brandRaw.length>0;brandRows=toRows(brandRaw).map(r=>({cycleStart:r['CycleStart'],campaign:r['Campaign'],cost:pMoney(r['Cost'])})).filter(r=>r.cycleStart);
+    const [stayRaw,retailRaw,spendRaw,ga4Raw,kwRaw,dailyRaw,discRaw,netRaw]=await Promise.all([fetchTab(STAYS_TAB),fetchTab(RETAIL_TAB).catch(()=>[]),fetchTab(SPEND_TAB),fetchTab(GA4_TAB),fetchTab(KW_TAB),fetchTab(DAILY_TAB).catch(()=>[]),fetchTab(DISCOUNTS_TAB).catch(()=>[]),AUTO?fetchTab(NET_TAB).catch(()=>[]):Promise.resolve([])]);
     netRows=toRows(netRaw).map(r=>({cycleStart:r['CycleStart'],campaign:r['Campaign'],network:r['Network'],cost:pMoney(r['Cost'])})).filter(r=>r.cycleStart&&r.campaign);
     staysByRes={};
     toRows(stayRaw).forEach(r=>{
@@ -1485,34 +1481,25 @@ function renderKeywords(starts,s,label){
   const tbody=document.getElementById('kw-tbody'),tfoot=document.getElementById('kw-tfoot');
   const box=document.getElementById('u-brand-box');
   const withQ=starts.filter(iso=>ga4Rows.some(r=>r.cycleStart===iso&&r.query));
-  // "Cave Springs" searches and promo codes. Each group shows its own spend, bookings and booked revenue:
-  //  - "Cave Springs" searches: bookings whose GA4 search text contains the name; spend on those searches from the Google Ads script.
-  //  - All other Google Ads spend: everything else (total spend less that spend; all other bookings).
-  //  - Promo-code bookings: bookings and booked revenue only (a promo code has no spend of its own).
-  // Searches only count cycles whose GA4 data carried the search text. Spend and per $1 are shown only when every
-  // cycle here has search text and the script has saved the spend on those searches.
+  // Other per $1 figures: what comes off booked revenue for each figure, the bookings behind it, and the result over all spend.
+  // Searches only count cycles whose GA4 import carried the search text; the per $1 is shown only when every cycle here has it.
   box.style.display=withQ.length||discLoaded?'flex':'none';
   if(withQ.length||discLoaded){
     const brandHit=r=>withQ.includes(r.bc)&&isBrand(r.query);
     const allQ=withQ.length===starts.length,part=withQ.length&&!allQ?withQ.length+' of '+starts.length+' cycles':'';
-    const camps=hits=>{const byC={};hits.forEach(r=>{const c=r.campaign||'(not set)';byC[c]=(byC[c]||0)+1;});return Object.keys(byC).sort().map(c=>c+' '+byC[c]);};
-    const val=parts=>'<span class="u-value num">'+parts.map((p,i)=>(i?'<span class="brand-word"> · </span>':'')+p[0]+'<span class="brand-word"> '+p[1]+'</span>').join('')+'</span>';
-    const row=(name,parts,notes)=>'<div class="brand-row"><span class="brand-row-name">'+name+'</span>'+val(parts)+'<span class="u-line">'+esc(notes.filter(Boolean).join(' · '))+'</span></div>';
-    const bk=n=>[fmtN(n),'booking'+(n===1?'':'s')];
+    const line=(name,hits,showRet,extra)=>{
+      const byC={};hits.forEach(r=>{const c=r.campaign||'(not set)';byC[c]=(byC[c]||0)+1;});
+      const off=sum(hits,r=>r.rn);
+      return '<div class="brand-row"><span class="brand-row-name">'+name+'</span>'
+        +'<span class="u-value num">'+hits.length+'<span class="brand-word"> booking'+(hits.length===1?'':'s')+' · </span>'+fmt$(off)+'<span class="brand-word"> booked revenue</span>'+(showRet&&s.spendTotal?'<span class="brand-word"> · </span>'+fmtX((s.rn-off)/s.spendTotal)+'<span class="brand-word"> per $1</span>':'')+'</span>'
+        +'<span class="u-line">'+esc(Object.keys(byC).sort().map(c=>c+' '+byC[c]).concat(extra.filter(Boolean)).join(' · '))+'</span></div>';
+    };
     let html='';
-    if(withQ.length){
-      const hits=s.web.filter(brandHit),hRn=sum(hits,r=>r.rn);
-      const showSpend=brandLoaded&&allQ&&s.spendTotal>0;
-      const bSpend=sum(brandRows.filter(r=>starts.includes(r.cycleStart)),r=>r.cost),oSpend=s.spendTotal-bSpend;
-      html+=row('“Cave Springs” searches',[bk(hits.length),[fmt$(hRn),'booked revenue']].concat(showSpend?[[fmt$(bSpend),'spent']]:[],showSpend&&bSpend>0?[[fmtX(hRn/bSpend),'per $1']]:[]),camps(hits).concat([part]));
-      if(allQ){const rest=s.web.filter(r=>!brandHit(r)),rRn=sum(rest,r=>r.rn),noQ=rest.filter(r=>!r.query||r.query==='(not set)').length;
-        html+=row('All other Google Ads spend',[bk(rest.length),[fmt$(rRn),'booked revenue']].concat(showSpend?[[fmt$(oSpend),'spent']]:[],showSpend&&oSpend>0?[[fmtX(rRn/oSpend),'per $1']]:[]),camps(rest).concat([noQ?noQ+' with no search recorded':'']));}
-    }
-    if(discLoaded){const promo=s.web.filter(r=>isPromo(r.id)),both=withQ.length?promo.filter(brandHit).length:0;
-      // No row in a cycle with no promo-code bookings.
-      if(promo.length)html+=row('Promo-code bookings',[bk(promo.length),[fmt$(sum(promo,r=>r.rn)),'booked revenue']],camps(promo).concat([both?both+' also had a “Cave Springs” search':'']));}
+    if(withQ.length)html+=line('“Cave Springs” searches',s.web.filter(brandHit),allQ,[part]);
+    if(discLoaded)html+=line('Promo-code bookings',s.web.filter(r=>isPromo(r.id)),true,[]);
+    if(withQ.length&&discLoaded){const both=s.web.filter(r=>brandHit(r)&&isPromo(r.id)).length;
+      html+=line('“Cave Springs” searches or promo-code bookings',s.web.filter(r=>brandHit(r)||isPromo(r.id)),allQ,[part,both?both+' booking'+(both===1?'':'s')+' had a “Cave Springs” search and a promo code, counted once here':'']);}
     document.getElementById('u-brand-rows').innerHTML=html;
-    if(!html)box.style.display='none';
   }
   const withKw=starts.filter(iso=>ga4Rows.some(r=>r.cycleStart===iso&&r.keyword));
   const sub=document.getElementById('kw-sub');sub.textContent=label;
