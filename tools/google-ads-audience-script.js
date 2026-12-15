@@ -7,7 +7,7 @@
  *   - READS reports from Google Ads. It never changes campaigns, budgets, bids, ads or tracking.
  *   - WRITES only to these tabs of the dashboard sheet:
  *       AD_AUDIENCE_CLEAN  (Ad Audience page)
- *       AD_SPEND_AUTO, AD_KEYWORDS_AUTO, AD_DAILY_AUTO, AD_NETWORK_AUTO  (spend for the Paid Ads page)
+ *       AD_SPEND_AUTO, AD_KEYWORDS_AUTO, AD_DAILY_AUTO, AD_NETWORK_AUTO, AD_BRAND_AUTO  (spend for the Paid Ads page)
  *     Each run rebuilds those tabs from scratch, for every billing cycle from FIRST_CYCLE to today.
  *     It never touches AD_SPEND_CLEAN, AD_KEYWORDS_CLEAN or AD_DAILY_CLEAN (the imported spend).
  *   - Billing cycles run from the 15th through the 14th of the next month, the same as the dashboard.
@@ -111,6 +111,10 @@ var DAILY_HEADER = ['Date', 'Cost', 'ImportedOn'];
 // Where each campaign's spend ran (Google search, Search partners, Display network, YouTube...), per cycle.
 var NET_TAB = 'AD_NETWORK_AUTO';
 var NET_HEADER = ['Cycle', 'CycleStart', 'Campaign', 'Network', 'Cost', 'Clicks', 'Impressions', 'ImportedOn'];
+// Spend on searches that contain the resort's name, per campaign and cycle. Same words the Paid Ads page looks for.
+var BRAND = 'cave springs';
+var BRAND_TAB = 'AD_BRAND_AUTO';
+var BRAND_HEADER = ['Cycle', 'CycleStart', 'Campaign', 'Cost', 'Clicks', 'Impressions', 'ImportedOn'];
 
 function spend() {
   var tz = AdsApp.currentAccount().getTimeZone();
@@ -121,6 +125,7 @@ function spend() {
 
   var spendRows = [SPEND_HEADER], kwRows = [KW_HEADER], dailyRows = [DAILY_HEADER];
   var netRows = [NET_HEADER], netProblem = '';
+  var brandRows = [BRAND_HEADER], brandProblem = '';
   var list = cycles(yesterday);
   list.forEach(function (c) {
     var range = " WHERE segments.date BETWEEN '" + c.start + "' AND '" + c.through + "'";
@@ -143,6 +148,18 @@ function spend() {
     } catch (e) {
       netProblem = String(e && e.message || e);
     }
+    // Same: kept separate from the three spend tabs.
+    try {
+      collect('SELECT campaign.name, search_term_view.search_term, metrics.impressions, metrics.clicks, metrics.cost_micros FROM search_term_view' + range,
+        function (r) {
+          var t = String(r.searchTermView.searchTerm || '').toLowerCase().replace(/\s+/g, ' ');
+          return ['', t.indexOf(BRAND) !== -1 ? r.campaign.name : ''];   // other searches are skipped
+        }).forEach(function (x) {
+          brandRows.push([c.label, c.start, x.item, x.m.cost || 0, x.m.clicks || 0, x.m.impressions || 0, stamp]);
+        });
+    } catch (e) {
+      brandProblem = String(e && e.message || e);
+    }
   });
   if (list.length) {
     collect("SELECT segments.date, metrics.cost_micros FROM customer WHERE segments.date BETWEEN '" + FIRST_CYCLE + "' AND '" + yesterday + "'",
@@ -157,6 +174,8 @@ function spend() {
   writeTab(ss, DAILY_TAB, dailyRows);
   if (netProblem) Logger.log('Spend by network skipped: ' + netProblem);
   else { writeTab(ss, NET_TAB, netRows); Logger.log('Spend by network: wrote ' + (netRows.length - 1) + ' rows.'); }
+  if (brandProblem) Logger.log('Spend on "' + BRAND + '" searches skipped: ' + brandProblem);
+  else { writeTab(ss, BRAND_TAB, brandRows); Logger.log('Spend on "' + BRAND + '" searches: wrote ' + (brandRows.length - 1) + ' rows.'); }
   Logger.log('Spend: wrote ' + (spendRows.length - 1) + ' campaign rows, ' + (kwRows.length - 1) + ' keyword rows and ' +
              (dailyRows.length - 1) + ' days, through ' + yesterday + '.');
 }
