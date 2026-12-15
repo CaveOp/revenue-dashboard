@@ -561,7 +561,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
       <div class="sec fold-head" onclick="toggleFold('kw-fold')" title="Show or hide the keyword rows"><h2>Which keywords earned it</h2><span id="kw-sub"></span></div>
       <div class="panel">
         <div class="table-scroll"><table class="data-table camp-table" id="kw-table">
-          <thead><tr><th>Keyword</th><th class="right">Spend</th><th class="right">Bookings</th><th class="right">Booked revenue</th><th class="right">Per $1</th><th class="right">Cost / booking</th><th class="right">GA4 revenue</th><th class="right">Not in ResNexus</th><th class="right">Clicks</th></tr></thead>
+          <thead><tr><th>Keyword</th><th>Campaign</th><th class="right">Spend</th><th class="right">Bookings</th><th class="right">Booked revenue</th><th class="right">Per $1</th><th class="right">Cost / booking</th><th class="right">GA4 revenue</th><th class="right">Not in ResNexus</th><th class="right">Clicks</th></tr></thead>
           <tbody id="kw-tbody"></tbody><tfoot id="kw-tfoot"></tfoot>
         </table></div>
       </div>
@@ -1089,7 +1089,7 @@ async function loadAll(){
     });
     spendRows=toRows(spendRaw).map(r=>({cycle:r['Cycle'],cycleStart:r['CycleStart'],campaign:r['Campaign'],cost:pMoney(r['Cost']),impressions:r['Impressions']===''?'':pInt(r['Impressions']),clicks:r['Clicks']===''?'':pInt(r['Clicks']),conversions:r['Conversions']===''?'':pMoney(r['Conversions']),convValue:r['ConvValue']===''?'':pMoney(r['ConvValue']),calls:r['PhoneCalls']===''?'':pInt(r['PhoneCalls']),imported:r['ImportedOn'],through:r['DataThrough']||'',adj:r['Adjustment']||''})).filter(r=>r.cycleStart&&r.campaign);
     ga4Rows=toRows(ga4Raw).map(r=>({id:String(parseInt(r['TransactionId'],10)),date:r['Date'],cycle:r['Cycle'],cycleStart:r['CycleStart'],sm:r['SourceMedium'],campaign:r['Campaign'],fusm:r['FirstUserSourceMedium'],fcamp:r['FirstUserCampaign'],revenue:r['Revenue']===''?null:pMoney(r['Revenue']),imported:r['ImportedOn'],keyword:r['Keyword']||'',query:r['SearchQuery']||''})).filter(r=>r.id&&r.id!=='NaN'&&r.cycleStart);
-    kwRows=toRows(kwRaw).map(r=>({cycle:r['Cycle'],cycleStart:r['CycleStart'],keyword:r['Keyword'],cost:pMoney(r['Cost']),clicks:pInt(r['Clicks']),imported:r['ImportedOn']})).filter(r=>r.cycleStart&&r.keyword);
+    kwRows=toRows(kwRaw).map(r=>({cycle:r['Cycle'],cycleStart:r['CycleStart'],keyword:r['Keyword'],cost:pMoney(r['Cost']),clicks:pInt(r['Clicks']),imported:r['ImportedOn'],campaign:String(r['Campaign']||'').replace(/\s+/g,' ').trim()})).filter(r=>r.cycleStart&&r.keyword);
     dailyRows=toRows(dailyRaw).map(r=>{const d=parseDateLoose(r['Date']);return {date:d?toISO(d):'',cost:pMoney(r['Cost']),imported:r['ImportedOn']};}).filter(r=>r.date);
     discByRes={};discLoaded=false;pkgByRes={};
     toRows(discRaw).forEach(r=>{
@@ -1472,19 +1472,19 @@ function renderKeywords(starts,s,label){
   const withKw=starts.filter(iso=>ga4Rows.some(r=>r.cycleStart===iso&&r.keyword));
   const sub=document.getElementById('kw-sub');sub.textContent=label;
   if(!withKw.length){
-    tbody.innerHTML='<tr><td colspan="9" class="empty-state">No keyword data for this cycle. Re-import it with the GA4 "Ads keywords" file.</td></tr>';tfoot.innerHTML='';return;
+    tbody.innerHTML='<tr><td colspan="10" class="empty-state">No keyword data for this cycle. Re-import it with the GA4 "Ads keywords" file.</td></tr>';tfoot.innerHTML='';return;
   }
   const inSet=iso=>withKw.includes(iso);
   const by={};const NONE='\u0000none';
-  const get=(k,name)=>by[k]||(by[k]={name,spend:0,clicks:0,hasSpend:false,web:0,ph:0,ga4:0,rn:0,um:0});
-  kwRows.filter(r=>inSet(r.cycleStart)).forEach(r=>{const e=get(kwKey(r.keyword),r.keyword);e.spend+=r.cost;e.clicks+=r.clicks;e.hasSpend=true;});
+  const get=(k,name)=>by[k]||(by[k]={name,camps:[],spend:0,clicks:0,hasSpend:false,web:0,ph:0,ga4:0,rn:0,um:0});
+  kwRows.filter(r=>inSet(r.cycleStart)).forEach(r=>{const e=get(kwKey(r.keyword),r.keyword);e.spend+=r.cost;e.clicks+=r.clicks;e.hasSpend=true;if(r.campaign&&!e.camps.includes(r.campaign))e.camps.push(r.campaign);});
   const web=s.web.filter(r=>inSet(r.bc));
   web.forEach(r=>{const e=hasKw(r.keyword)?get(kwKey(r.keyword),r.keyword):get(NONE,'No keyword recorded');
     e.web++;e.ga4+=r.revenue||0;if(r.rn!=null)e.rn+=r.rn;else if(!r.wait)e.um++;if(r.stay&&r.stay.channel==='Phone/Manual')e.ph++;});
   const none=by[NONE];delete by[NONE];
   const rows=Object.values(by).sort((a,b)=>b.spend-a.spend||b.web-a.web||a.name.localeCompare(b.name));
   if(none)rows.push(none);
-  const tr=(r,bold)=>'<tr><td>'+(bold?'<b>'+esc(r.name)+'</b>':esc(r.name))+'</td><td class="right">'+(r.hasSpend?fmt$(r.spend):'—')+'</td><td class="right">'+fmtN(r.web)+'</td><td class="right">'+fmt$(r.rn)+'</td><td class="right">'+(r.hasSpend&&r.spend?fmtX(r.rn/r.spend):'—')+'</td><td class="right">'+(r.hasSpend&&r.web&&r.spend?fmt$(r.spend/r.web):'—')+'</td><td class="right">'+fmt$(r.ga4)+'</td><td class="right">'+(r.um||'—')+'</td><td class="right">'+(r.hasSpend?fmtN(r.clicks):'—')+'</td></tr>';
+  const tr=(r,bold)=>'<tr><td>'+(bold?'<b>'+esc(r.name)+'</b>':esc(r.name))+'</td><td>'+(r.camps.length?esc(r.camps.slice().sort().join(', ')):'—')+'</td><td class="right">'+(r.hasSpend?fmt$(r.spend):'—')+'</td><td class="right">'+fmtN(r.web)+'</td><td class="right">'+fmt$(r.rn)+'</td><td class="right">'+(r.hasSpend&&r.spend?fmtX(r.rn/r.spend):'—')+'</td><td class="right">'+(r.hasSpend&&r.web&&r.spend?fmt$(r.spend/r.web):'—')+'</td><td class="right">'+fmt$(r.ga4)+'</td><td class="right">'+(r.um||'—')+'</td><td class="right">'+(r.hasSpend?fmtN(r.clicks):'—')+'</td></tr>';
   const kwSpend=sum(rows,r=>r.spend),anySpend=rows.some(r=>r.hasSpend);
   // Google's keyword report doesn't account for all of the search campaigns' spend. Show the gap as its own
   // row so the total matches the campaign table. Search campaigns = campaigns with at least one keyword booking.
@@ -1492,10 +1492,10 @@ function renderKeywords(starts,s,label){
   const campSpend=sum(spendRows.filter(r=>inSet(r.cycleStart)&&searchCamps.has(normName(r.campaign))),r=>r.cost);
   const gap=anySpend&&campSpend-kwSpend>=1?campSpend-kwSpend:0;
   const totSpend=kwSpend+gap,totRn=sum(rows,r=>r.rn);
-  tbody.innerHTML=rows.map(r=>tr(r,r!==none)).join('')+(gap?'<tr><td>Spend not broken out by keyword</td><td class="right">'+fmt$(gap)+'</td><td class="right">—</td><td class="right">—</td><td class="right">—</td><td class="right">—</td><td class="right">—</td><td class="right">—</td><td class="right">—</td></tr>':'');
+  tbody.innerHTML=rows.map(r=>tr(r,r!==none)).join('')+(gap?'<tr><td>Spend not broken out by keyword</td><td>—</td><td class="right">'+fmt$(gap)+'</td><td class="right">—</td><td class="right">—</td><td class="right">—</td><td class="right">—</td><td class="right">—</td><td class="right">—</td><td class="right">—</td></tr>':'');
   const nKw=rows.filter(r=>r.hasSpend).length,nBooked=web.filter(r=>hasKw(r.keyword)).length;
   sub.textContent=nKw+' keyword'+(nKw===1?'':'s')+' · '+nBooked+' booking'+(nBooked===1?'':'s')+' with a keyword'+(withKw.length<starts.length?' · '+withKw.length+' of '+starts.length+' cycles':'');
-  tfoot.innerHTML='<tr><td>All keywords</td><td class="right">'+(anySpend?fmt$(totSpend):'—')+'</td><td class="right">'+fmtN(web.length)+'</td><td class="right">'+fmt$(totRn)+'</td><td class="right">'+(anySpend&&totSpend?fmtX(totRn/totSpend):'—')+'</td><td class="right">'+(anySpend&&totSpend&&web.length?fmt$(totSpend/web.length):'—')+'</td><td class="right">'+fmt$(sum(rows,r=>r.ga4))+'</td><td class="right">'+(sum(rows,r=>r.um)||'—')+'</td><td class="right">'+(anySpend?fmtN(sum(rows,r=>r.clicks)):'—')+'</td></tr>';
+  tfoot.innerHTML='<tr><td>All keywords</td><td></td><td class="right">'+(anySpend?fmt$(totSpend):'—')+'</td><td class="right">'+fmtN(web.length)+'</td><td class="right">'+fmt$(totRn)+'</td><td class="right">'+(anySpend&&totSpend?fmtX(totRn/totSpend):'—')+'</td><td class="right">'+(anySpend&&totSpend&&web.length?fmt$(totSpend/web.length):'—')+'</td><td class="right">'+fmt$(sum(rows,r=>r.ga4))+'</td><td class="right">'+(sum(rows,r=>r.um)||'—')+'</td><td class="right">'+(anySpend?fmtN(sum(rows,r=>r.clicks)):'—')+'</td></tr>';
 }
 
 // Folding a card hides its rows; the header row and total row stay visible. Printing always shows every row (CSS).

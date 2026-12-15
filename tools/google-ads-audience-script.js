@@ -35,6 +35,7 @@ var GENDER = { FEMALE: 'Female', MALE: 'Male', UNDETERMINED: 'Unknown' };
 var DEVICE = { MOBILE: 'Mobile phones', DESKTOP: 'Computers', TABLET: 'Tablets', CONNECTED_TV: 'TV screens', OTHER: 'Other' };
 var NETWORK = { SEARCH: 'Google search', SEARCH_PARTNERS: 'Search partners', CONTENT: 'Display network', YOUTUBE: 'YouTube',
                 YOUTUBE_SEARCH: 'YouTube', YOUTUBE_WATCH: 'YouTube', GOOGLE_TV: 'Google TV', MIXED: 'Cross-network' };
+var MATCH = { BROAD: 'Broad', PHRASE: 'Phrase', EXACT: 'Exact' };
 var DAY = { MONDAY: 'Monday', TUESDAY: 'Tuesday', WEDNESDAY: 'Wednesday', THURSDAY: 'Thursday', FRIDAY: 'Friday',
             SATURDAY: 'Saturday', SUNDAY: 'Sunday' };
 
@@ -109,7 +110,7 @@ function audience() {
 // Same columns as the tabs the Paid Ads import fills, so the page reads them the same way.
 var SPEND_TAB = 'AD_SPEND_AUTO', KW_TAB = 'AD_KEYWORDS_AUTO', DAILY_TAB = 'AD_DAILY_AUTO';
 var SPEND_HEADER = ['Cycle', 'CycleStart', 'Campaign', 'Cost', 'Impressions', 'Clicks', 'Conversions', 'ConvValue', 'PhoneCalls', 'ImportedOn', 'DataThrough', 'Adjustment'];
-var KW_HEADER = ['Cycle', 'CycleStart', 'Keyword', 'Cost', 'Clicks', 'ImportedOn'];
+var KW_HEADER = ['Cycle', 'CycleStart', 'Keyword', 'Cost', 'Clicks', 'ImportedOn', 'Campaign', 'MatchType'];
 var DAILY_HEADER = ['Date', 'Cost', 'ImportedOn'];
 
 function spend() {
@@ -127,9 +128,11 @@ function spend() {
       function (r) { return ['', r.campaign.name]; }).forEach(function (x) {
         spendRows.push([c.label, c.start, x.item, x.m.cost || 0, x.m.impressions, x.m.clicks, x.m.conversions, '', '', stamp, c.through, '']);
       });
-    collect('SELECT ad_group_criterion.keyword.text, metrics.clicks, metrics.cost_micros FROM keyword_view' + range,
-      function (r) { return ['', r.adGroupCriterion.keyword.text]; }).forEach(function (x) {
-        kwRows.push([c.label, c.start, x.item, x.m.cost || 0, x.m.clicks || 0, stamp]);
+    // One row per keyword, campaign and match type (the same keyword can sit in several campaigns).
+    collect('SELECT campaign.name, ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, metrics.clicks, metrics.cost_micros FROM keyword_view' + range,
+      function (r) { return [r.campaign.name + '\u0002' + name(MATCH, r.adGroupCriterion.keyword.matchType), r.adGroupCriterion.keyword.text]; }).forEach(function (x) {
+        var g = x.group.split('\u0002');
+        kwRows.push([c.label, c.start, x.item, x.m.cost || 0, x.m.clicks || 0, stamp, g[0], g[1] || '']);
       });
   });
   if (list.length) {
