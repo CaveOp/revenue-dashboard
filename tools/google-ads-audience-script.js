@@ -7,7 +7,7 @@
  *   - READS reports from Google Ads. It never changes campaigns, budgets, bids, ads or tracking.
  *   - WRITES only to these tabs of the dashboard sheet:
  *       AD_AUDIENCE_CLEAN  (Ad Audience page)
- *       AD_SPEND_AUTO, AD_KEYWORDS_AUTO, AD_DAILY_AUTO  (spend for the Paid Ads page, test copy at paid-ads.html?auto)
+ *       AD_SPEND_AUTO, AD_KEYWORDS_AUTO, AD_DAILY_AUTO, AD_NETWORK_AUTO  (spend for the Paid Ads page)
  *     Each run rebuilds those tabs from scratch, for every billing cycle from FIRST_CYCLE to today.
  *     It never touches AD_SPEND_CLEAN, AD_KEYWORDS_CLEAN or AD_DAILY_CLEAN (the imported spend).
  *   - Billing cycles run from the 15th through the 14th of the next month, the same as the dashboard.
@@ -112,6 +112,9 @@ var SPEND_TAB = 'AD_SPEND_AUTO', KW_TAB = 'AD_KEYWORDS_AUTO', DAILY_TAB = 'AD_DA
 var SPEND_HEADER = ['Cycle', 'CycleStart', 'Campaign', 'Cost', 'Impressions', 'Clicks', 'Conversions', 'ConvValue', 'PhoneCalls', 'ImportedOn', 'DataThrough', 'Adjustment'];
 var KW_HEADER = ['Cycle', 'CycleStart', 'Keyword', 'Cost', 'Clicks', 'ImportedOn', 'Campaign', 'MatchType'];
 var DAILY_HEADER = ['Date', 'Cost', 'ImportedOn'];
+// Where each campaign's spend ran (Google search, Search partners, Display network, YouTube...), per cycle.
+var NET_TAB = 'AD_NETWORK_AUTO';
+var NET_HEADER = ['Cycle', 'CycleStart', 'Campaign', 'Network', 'Cost', 'Clicks', 'Impressions', 'ImportedOn'];
 
 function spend() {
   var tz = AdsApp.currentAccount().getTimeZone();
@@ -121,6 +124,7 @@ function spend() {
   var yesterday = iso(Number(t[0]), Number(t[1]) - 1, Number(t[2]) - 1);
 
   var spendRows = [SPEND_HEADER], kwRows = [KW_HEADER], dailyRows = [DAILY_HEADER];
+  var netRows = [NET_HEADER], netProblem = '';
   var list = cycles(yesterday);
   list.forEach(function (c) {
     var range = " WHERE segments.date BETWEEN '" + c.start + "' AND '" + c.through + "'";
@@ -134,6 +138,15 @@ function spend() {
         var g = x.group.split('\u0002');
         kwRows.push([c.label, c.start, x.item, x.m.cost || 0, x.m.clicks || 0, stamp, g[0], g[1] || '']);
       });
+    // Kept separate: if Google refuses this report, the log says so and the three spend tabs are still written.
+    try {
+      collect('SELECT campaign.name, segments.ad_network_type, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign' + range,
+        function (r) { return [r.campaign.name, name(NETWORK, r.segments.adNetworkType)]; }).forEach(function (x) {
+          netRows.push([c.label, c.start, x.group, x.item, x.m.cost || 0, x.m.clicks || 0, x.m.impressions || 0, stamp]);
+        });
+    } catch (e) {
+      netProblem = String(e && e.message || e);
+    }
   });
   if (list.length) {
     collect("SELECT segments.date, metrics.cost_micros FROM customer WHERE segments.date BETWEEN '" + FIRST_CYCLE + "' AND '" + yesterday + "'",
@@ -146,6 +159,8 @@ function spend() {
   writeTab(ss, SPEND_TAB, spendRows);
   writeTab(ss, KW_TAB, kwRows);
   writeTab(ss, DAILY_TAB, dailyRows);
+  if (netProblem) Logger.log('Spend by network skipped: ' + netProblem);
+  else { writeTab(ss, NET_TAB, netRows); Logger.log('Spend by network: wrote ' + (netRows.length - 1) + ' rows.'); }
   Logger.log('Spend: wrote ' + (spendRows.length - 1) + ' campaign rows, ' + (kwRows.length - 1) + ' keyword rows and ' +
              (dailyRows.length - 1) + ' days, through ' + yesterday + '.');
 }

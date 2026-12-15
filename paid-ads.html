@@ -508,6 +508,17 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
         </table></div>
       </div>
 
+      <div id="net-wrap" style="display:none;">
+      <div class="sec"><h2>Where each campaign’s money went</h2><span id="net-sub"></span></div>
+      <p class="help" style="margin:-6px 0 12px;">Google search: the ad appeared in Google’s search results. Search partners: search results on other sites. Display Network: banners on websites, apps and videos.</p>
+      <div class="panel">
+        <div class="table-scroll"><table class="data-table camp-table" id="net-table">
+          <thead><tr><th>Campaign</th><th class="right">Spend</th><th class="right">Google search</th><th class="right">Search partners</th><th class="right">Display Network and YouTube</th><th class="right">Bookings</th></tr></thead>
+          <tbody id="net-tbody"></tbody><tfoot id="net-tfoot"></tfoot>
+        </table></div>
+      </div>
+      </div>
+
       <div class="sec"><h2>Cycle to cycle</h2><span id="trend-note">every cycle saved</span></div>
       <div class="grid-2" id="charts-row">
         <div class="panel" style="margin-bottom:0;">
@@ -609,6 +620,8 @@ const ord=n=>n+([,'st','nd','rd'][n%100>>3^1&&n%10]||'th');
 
 let tokenClient, accessToken;
 let staysByRes={}, feeByRes={}, feeLoaded=false, spendRows=[], ga4Rows=[], kwRows=[], dailyRows=[];
+// Spend per campaign and network, from the daily Google Ads script. Not part of the old hand import.
+const NET_TAB='AD_NETWORK_AUTO';let netRows=[];
 let discByRes={}, discLoaded=false;  // Res# → total discounts and packages, from DISCOUNTS_CLEAN
 let pkgByRes={};                     // Res# → promo code names: DISCOUNTS_CLEAN rows whose Details start with "Package:" (same rule as the Revenue page)
 let rnThrough='';             // newest "reserved on" date in the ResNexus stays (test page only)
@@ -637,7 +650,7 @@ async function signIn(){
 }
 function signOut(){
   if(accessToken&&window.google&&window.google.accounts)google.accounts.oauth2.revoke(accessToken);
-  clearToken();accessToken=null;staysByRes={};feeByRes={};discByRes={};pkgByRes={};spendRows=[];ga4Rows=[];kwRows=[];dailyRows=[];
+  clearToken();accessToken=null;staysByRes={};feeByRes={};discByRes={};pkgByRes={};spendRows=[];ga4Rows=[];kwRows=[];dailyRows=[];netRows=[];
   document.getElementById('dashboard').style.display='none';
   document.getElementById('auth-screen').style.display='flex';
   [cycleChart,campChart].forEach(c=>{if(c)c.destroy();});cycleChart=campChart=null;
@@ -1068,7 +1081,8 @@ if(AUTO)document.getElementById('import-btn').style.display='none';
 /* ---------- Load ---------- */
 async function loadAll(){
   try{
-    const [stayRaw,retailRaw,spendRaw,ga4Raw,kwRaw,dailyRaw,discRaw]=await Promise.all([fetchTab(STAYS_TAB),fetchTab(RETAIL_TAB).catch(()=>[]),fetchTab(SPEND_TAB),fetchTab(GA4_TAB),fetchTab(KW_TAB),fetchTab(DAILY_TAB).catch(()=>[]),fetchTab(DISCOUNTS_TAB).catch(()=>[])]);
+    const [stayRaw,retailRaw,spendRaw,ga4Raw,kwRaw,dailyRaw,discRaw,netRaw]=await Promise.all([fetchTab(STAYS_TAB),fetchTab(RETAIL_TAB).catch(()=>[]),fetchTab(SPEND_TAB),fetchTab(GA4_TAB),fetchTab(KW_TAB),fetchTab(DAILY_TAB).catch(()=>[]),fetchTab(DISCOUNTS_TAB).catch(()=>[]),AUTO?fetchTab(NET_TAB).catch(()=>[]):Promise.resolve([])]);
+    netRows=toRows(netRaw).map(r=>({cycleStart:r['CycleStart'],campaign:r['Campaign'],network:r['Network'],cost:pMoney(r['Cost'])})).filter(r=>r.cycleStart&&r.campaign);
     staysByRes={};
     toRows(stayRaw).forEach(r=>{
       const raw=String(r['Res#']||r['Res']||'').trim();if(!raw)return;const res=/^\d+$/.test(raw)?String(parseInt(raw,10)):raw;
@@ -1242,6 +1256,7 @@ function render(){
     :'<tr><td colspan="10" class="empty-state">Nothing saved for this cycle yet</td></tr>';
   document.getElementById('camp-tfoot').innerHTML=rows.length?'<tr><td>All campaigns</td><td class="right">'+fmt$(s.spendTotal)+'</td><td class="right">'+fmtN(s.web.length)+'</td><td class="right">'+fmt$(s.rn)+'</td><td class="right">'+fmtX(ret)+'</td><td class="right det">'+(s.web.length&&s.spendTotal?fmt$(s.spendTotal/s.web.length):'—')+'</td><td class="right det">'+fmt$(s.ga4)+'</td><td class="right det">'+(s.um||'—')+'</td><td class="right det">'+(rows.some(r=>r.hasClicks)?fmtN(sum(rows,r=>r.clicks)):'—')+'</td><td class="right det">'+(rows.some(r=>r.hasConv)?sum(rows,r=>r.conv).toLocaleString('en-US',{maximumFractionDigits:1}):'—')+'</td></tr>':'';
 
+  renderNetworks(starts,s,label);
   renderSocial(s,label);
   renderGa4Updated();
   renderKeywords(starts,s,label);
@@ -1374,6 +1389,24 @@ function trendSum(per,sel){
 /* Keywords: spend and clicks from the Google Ads Search keywords card, bookings from the
    GA4 Session Google Ads keyword text of each Google Ads booking. Only cycles whose GA4
    import carried the keyword column are counted, so older imports don't land in "No keyword recorded". */
+// Where each campaign's money went: its spend split by where the ad appeared, with its bookings.
+// Rows follow the campaign table. Hidden when the script hasn't saved this report for the cycles shown.
+function renderNetworks(starts,s,label){
+  const wrap=document.getElementById('net-wrap');
+  const rows=netRows.filter(r=>starts.includes(r.cycleStart));
+  if(!rows.length){wrap.style.display='none';return;}
+  const by={};
+  rows.forEach(r=>{const k=normName(r.campaign);const e=by[k]||(by[k]={search:0,partners:0,other:0});
+    if(r.network==='Google search')e.search+=r.cost;else if(r.network==='Search partners')e.partners+=r.cost;else e.other+=r.cost;});
+  const list=s.order.map(k=>({c:s.by[k],n:by[k]})).filter(x=>(x.n&&x.n.search+x.n.partners+x.n.other>0)||x.c.web>0);
+  const td=v=>'<td class="right">'+v+'</td>';
+  document.getElementById('net-sub').textContent=label;
+  document.getElementById('net-tbody').innerHTML=list.map(x=>{const n=x.n;
+    return '<tr><td><b>'+esc(x.c.name)+'</b></td>'+(n?td(fmt$(n.search+n.partners+n.other))+td(fmt$(n.search))+td(fmt$(n.partners))+td(fmt$(n.other)):td('—')+td('—')+td('—')+td('—'))+td(fmtN(x.c.web))+'</tr>';}).join('');
+  const t=Object.values(by).reduce((a,n)=>({search:a.search+n.search,partners:a.partners+n.partners,other:a.other+n.other}),{search:0,partners:0,other:0});
+  document.getElementById('net-tfoot').innerHTML='<tr><td>All campaigns</td>'+td(fmt$(t.search+t.partners+t.other))+td(fmt$(t.search))+td(fmt$(t.partners))+td(fmt$(t.other))+td(fmtN(s.web.length))+'</tr>';
+  wrap.style.display='';
+}
 // Other sources: every GA4 booking that isn't Google Ads, so a new or unexpected tag is never left off the page.
 // One row per where + campaign. "Where" uses the same source names as the Promo Code Packages cards on the Revenue page;
 // Facebook and Instagram add "(paid)" for a paid tag or "(no tag)" when GA4 can't tell (post/story links stay plain).
