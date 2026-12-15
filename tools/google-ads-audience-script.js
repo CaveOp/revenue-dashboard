@@ -96,12 +96,8 @@ function audience() {
   });
   if (geoProblem) Logger.log('Location reports skipped: ' + geoProblem);
 
-  var ss = SpreadsheetApp.openById(SHEET_ID);
-  var sh = ss.getSheetByName(TAB) || ss.insertSheet(TAB);
-  sh.clear();
-  var range = sh.getRange(1, 1, rows.length, HEADER.length);
-  range.setNumberFormat('@');          // keep dates and numbers exactly as written (no auto-formatting)
-  range.setValues(rows);
+  var ss = retry('Opening the sheet', function () { return SpreadsheetApp.openById(SHEET_ID); });
+  writeTab(ss, TAB, rows);
   Logger.log('Wrote ' + (rows.length - 1) + ' rows to ' + TAB + ' for ' + cycles(today).length + ' cycles.');
 }
 
@@ -155,7 +151,7 @@ function spend() {
   }
 
   // All three reports are in hand; now write them.
-  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var ss = retry('Opening the sheet', function () { return SpreadsheetApp.openById(SHEET_ID); });
   writeTab(ss, SPEND_TAB, spendRows);
   writeTab(ss, KW_TAB, kwRows);
   writeTab(ss, DAILY_TAB, dailyRows);
@@ -165,12 +161,32 @@ function spend() {
              (dailyRows.length - 1) + ' days, through ' + yesterday + '.');
 }
 
+// Google Sheets sometimes times out. Try up to 3 times, waiting a little longer each time.
+function retry(what, fn) {
+  var last;
+  for (var i = 0; i < 3; i++) {
+    try { return fn(); } catch (e) {
+      last = e;
+      Logger.log(what + ': try ' + (i + 1) + ' of 3 failed (' + (e && e.message || e) + ')');
+      if (i < 2) Utilities.sleep(10000 * (i + 1));
+    }
+  }
+  throw last;
+}
+
+// Writes the new rows over the old ones first, then clears whatever is left over from a longer earlier run.
+// The tab is never emptied first, so a failure part-way leaves data in it, not a blank tab.
 function writeTab(ss, name, rows) {
-  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
-  sh.clear();
-  var r = sh.getRange(1, 1, rows.length, rows[0].length);
-  r.setNumberFormat('@');
-  r.setValues(rows);
+  retry('Writing ' + name, function () {
+    var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    var nR = rows.length, nC = rows[0].length;
+    var r = sh.getRange(1, 1, nR, nC);
+    r.setNumberFormat('@');          // keep dates and numbers exactly as written (no auto-formatting)
+    r.setValues(rows);
+    var lastR = sh.getLastRow(), lastC = sh.getLastColumn();
+    if (lastR > nR) sh.getRange(nR + 1, 1, lastR - nR, Math.max(lastC, nC)).clearContent();
+    if (lastC > nC) sh.getRange(1, nC + 1, nR, lastC - nC).clearContent();
+  });
 }
 
 function cycles(today) {
