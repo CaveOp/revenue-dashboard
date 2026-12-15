@@ -1466,7 +1466,7 @@ function renderKeywords(starts,s,label){
     if(withQ.length)html+=line('“Cave Springs” searches',s.web.filter(brandHit),allQ,[part]);
     if(discLoaded)html+=line('Promo-code bookings',s.web.filter(r=>isPromo(r.id)),true,[]);
     if(withQ.length&&discLoaded){const both=s.web.filter(r=>brandHit(r)&&isPromo(r.id)).length;
-      html+=line('“Cave Springs” searches or promo-code bookings',s.web.filter(r=>brandHit(r)||isPromo(r.id)),allQ,[part,both?'('+both+' booking'+(both===1?' is':'s are')+' in both)':'']);}
+      html+=line('“Cave Springs” searches or promo-code bookings',s.web.filter(r=>brandHit(r)||isPromo(r.id)),allQ,[part,both?both+' booking'+(both===1?'':'s')+' had a “Cave Springs” search and a promo code, counted once here':'']);}
     document.getElementById('u-brand-rows').innerHTML=html;
   }
   const withKw=starts.filter(iso=>ga4Rows.some(r=>r.cycleStart===iso&&r.keyword));
