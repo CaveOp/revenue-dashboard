@@ -150,7 +150,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
 .kv tr.group td{padding-top:18px;border-bottom:2px solid var(--border);font-size:14px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--slate);text-align:left;}
 .kv .dim{font-weight:400;color:var(--text3);}
 .unit .u-line{font-size:15px;color:var(--text2);}
-.brand-box{margin-bottom:20px;padding:18px 24px;overflow:hidden;}
+.brand-box{margin-top:16px;margin-bottom:20px;padding:18px 24px;overflow:hidden;}
 .brand-row{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-bottom:1px solid var(--border);}
 .brand-row:first-child{padding-top:0;}
 .brand-row-name{font-size:15px;font-weight:700;color:var(--text2);}
@@ -478,6 +478,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
         <div class="unit"><span class="u-label">Share of web bookings</span><span><span class="u-value num" id="u-share">—</span><span class="u-sub" id="u-share-s"></span></span></div>
       </div>
 
+      <div class="unit brand-box" id="u-brand-box" style="display:none;"><span class="u-label">Other per $1 figures</span><div id="u-brand-rows"></div><span class="u-line">Each booking’s Res# is in Reservations, in the Searched and Promo code columns.</span></div>
+
       <div class="sec"><h2>Audit by dates</h2><span>Google Ads, by booking date</span></div>
       <div class="panel"><div class="panel-body">
         <div class="audit-row">
@@ -496,8 +498,6 @@ body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17
         </div>
         <p class="help" style="margin-top:14px;" id="aud-note"></p>
       </div></div>
-
-      <div class="unit brand-box" id="u-brand-box" style="display:none;"><span class="u-label">Other per $1 figures</span><div id="u-brand-rows"></div><span class="u-line">Each booking’s Res# is in Reservations, in the Searched and Promo code columns.</span></div>
 
       <div class="sec"><h2>Which campaigns earned it</h2><span id="camp-sub"></span><span class="sec-right"><span id="camp-note" style="font-size:13px;color:var(--text3);"></span></span></div>
       <div class="panel">
